@@ -42,6 +42,8 @@ a change in the file system. It takes three arguments:
  * `flags: number` - a numeric value describing what the change was
  * `id: string` - an unique-id identifying this specific event
 
+ If macOS cannot create or start the event stream, `watch` throws an error with code `ERR_FSEVENTS_START`.
+
  Returns closer callback which when called returns a Promise resolving when the watcher process has been shut down.
 
 ###### `fsevents.getInfo(path: string, flags: number, id: string): FsEventInfo`
