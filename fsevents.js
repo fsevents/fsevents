@@ -29,7 +29,6 @@ function watch(path, since, handler) {
   }
 
   let instance = Native.start(Native.global, path, since, handler);
-  if (!instance) throw new Error(`could not watch: ${path}`);
   return () => {
     const result = instance ? Promise.resolve(instance).then(Native.stop) : Promise.resolve(undefined);
     instance = undefined;

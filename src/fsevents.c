@@ -31,8 +31,8 @@
 #include <pthread.h>
 #include <stdlib.h>
 #include <limits.h>
+#include <stdio.h>
 
-//#include <stdio.h>
 //#define DEBUG(str, idx) printf("%s(%i)\n", str, idx);
 
 void RunLoopSourceScheduleRoutine(void *info, CFRunLoopRef loop, CFStringRef mode) {}
@@ -208,10 +208,37 @@ napi_value FSEStart(napi_env env, napi_callback_info info)
   CHECK(napi_ref_threadsafe_function(env, instance->callback) == napi_ok);
 
   FSEventStreamContext streamcontext = {0, instance, NULL, NULL, NULL};
-  CFStringRef dirs[] = {CFStringCreateWithCString(NULL, instance->path, kCFStringEncodingUTF8)};
-  instance->stream = FSEventStreamCreate(NULL, &fse_handle_events, &streamcontext, CFArrayCreate(NULL, (const void **)&dirs, 1, NULL), since, (CFAbsoluteTime)0.1, kFSEventStreamCreateFlagNone | kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes);
-  FSEventStreamScheduleWithRunLoop(instance->stream, instance->fseenv->loop, kCFRunLoopDefaultMode);
-  FSEventStreamStart(instance->stream);
+  CFStringRef dir = CFStringCreateWithCString(NULL, instance->path, kCFStringEncodingUTF8);
+  if (dir)
+  {
+    CFArrayRef dirs = CFArrayCreate(NULL, (const void **)&dir, 1, &kCFTypeArrayCallBacks);
+    CFRelease(dir);
+    if (dirs)
+    {
+      instance->stream = FSEventStreamCreate(NULL, &fse_handle_events, &streamcontext, dirs, since, (CFAbsoluteTime)0.1, kFSEventStreamCreateFlagNone | kFSEventStreamCreateFlagWatchRoot | kFSEventStreamCreateFlagFileEvents | kFSEventStreamCreateFlagUseCFTypes);
+      CFRelease(dirs);
+    }
+  }
+  if (instance->stream)
+  {
+    FSEventStreamScheduleWithRunLoop(instance->stream, instance->fseenv->loop, kCFRunLoopDefaultMode);
+    if (!FSEventStreamStart(instance->stream))
+    {
+      // Invalidate unschedules the stream. Only started streams need Stop.
+      FSEventStreamInvalidate(instance->stream);
+      FSEventStreamRelease(instance->stream);
+      instance->stream = NULL;
+    }
+  }
+
+  if (!instance->stream)
+  {
+    fse_instance_destroy(env, instance, NULL);
+    char message[sizeof("could not watch: ") + PATH_MAX];
+    snprintf(message, sizeof(message), "could not watch: %s", path);
+    CHECK(napi_throw_error(env, "ERR_FSEVENTS_START", message) == napi_ok);
+    return NULL;
+  }
 
   napi_value result;
   CHECK(napi_create_external(env, instance, fse_instance_destroy, NULL, &result) == napi_ok);
